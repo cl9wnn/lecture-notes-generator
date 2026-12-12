@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{% endblock %} · Конспекты лекций</title>
+    <style>{% include "styles.css" %}</style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="layout topbar-inner">
+            <a class="brand" href="/">Конспекты лекций</a>
+            <nav aria-label="Разделы">
+                <a href="/" {% block create_current %}{% endblock %}>Создать</a>
+                <a href="/jobs" {% block jobs_current %}{% endblock %}>Задачи</a>
+            </nav>
+        </div>
+    </header>
+    <main class="layout">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>
