@@ -98,43 +98,46 @@ class JobStore:
     def create(self, title: str, source_url: str) -> str:
         job_id = str(uuid4())
         created_at = datetime.now(UTC)
-        # A retry after an uncertain commit must preserve any work already done.
-        self._execute(
-            f"""
-            DECLARE $job_id AS Utf8;
-            DECLARE $title AS Utf8;
-            DECLARE $source_url AS Utf8;
-            DECLARE $created_at AS Timestamp;
-            DECLARE $deadline_at AS Timestamp;
-            DECLARE $status AS Utf8;
-            DECLARE $stage_version AS Uint64;
+        try:
+            self._execute(
+                f"""
+                DECLARE $job_id AS Utf8;
+                DECLARE $title AS Utf8;
+                DECLARE $source_url AS Utf8;
+                DECLARE $created_at AS Timestamp;
+                DECLARE $deadline_at AS Timestamp;
+                DECLARE $status AS Utf8;
+                DECLARE $stage_version AS Uint64;
 
-            INSERT INTO {self._table}
-            SELECT
-                $job_id AS job_id,
-                $title AS title,
-                $source_url AS source_url,
-                $created_at AS created_at,
-                $status AS status,
-                "prepare"u AS stage,
-                $stage_version AS stage_version,
-                0u AS attempts,
-                $created_at AS next_run_at,
-                $deadline_at AS deadline_at
-            WHERE NOT EXISTS (
-                SELECT job_id FROM {self._table} WHERE job_id = $job_id
-            );
-            """,
-            {
-                "$job_id": job_id,
-                "$title": title,
-                "$source_url": source_url,
-                "$created_at": (created_at, ydb.PrimitiveType.Timestamp),
-                "$deadline_at": (created_at + JOB_TIMEOUT, ydb.PrimitiveType.Timestamp),
-                "$status": JobStatus.QUEUED.value,
-                "$stage_version": (INITIAL_STAGE_VERSION, ydb.PrimitiveType.Uint64),
-            },
-        )
+                INSERT INTO {self._table} (
+                    job_id, title, source_url, created_at, status, stage,
+                    stage_version, attempts, next_run_at, deadline_at
+                )
+                VALUES (
+                    $job_id, $title, $source_url, $created_at, $status, "prepare"u,
+                    $stage_version, 0u, $created_at, $deadline_at
+                );
+                """,
+                {
+                    "$job_id": job_id,
+                    "$title": title,
+                    "$source_url": source_url,
+                    "$created_at": (created_at, ydb.PrimitiveType.Timestamp),
+                    "$deadline_at": (created_at + JOB_TIMEOUT, ydb.PrimitiveType.Timestamp),
+                    "$status": JobStatus.QUEUED.value,
+                    "$stage_version": (INITIAL_STAGE_VERSION, ydb.PrimitiveType.Uint64),
+                },
+            )
+        except ydb.PreconditionFailed:
+            # A retry after an uncertain commit can see the row inserted by the first attempt.
+            existing = self.get(job_id)
+            if (
+                existing is None
+                or existing.created_at != created_at
+                or existing.title != title
+                or existing.source_url != source_url
+            ):
+                raise
         return job_id
 
     def list(self) -> list[Job]:
