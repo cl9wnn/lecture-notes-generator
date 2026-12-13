@@ -59,6 +59,6 @@ resource "yandex_serverless_container" "app" {
     yandex_resourcemanager_folder_iam_member.application,
     yandex_storage_bucket_iam_binding.runtime,
     yandex_ydb_database_iam_member.runtime,
-    yandex_ydb_table_index.jobs,
+    yandex_ydb_table_index.cleanup,
   ]
 }

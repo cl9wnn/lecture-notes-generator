@@ -34,7 +34,7 @@ docker build --platform linux/amd64 --tag "$image" .
   docker_config="$(mktemp -d)"
   trap 'rm -f -- "$docker_config/config.json"; rmdir -- "$docker_config"' EXIT
   printf '%s\n' "$YC_TOKEN" | docker --config "$docker_config" login cr.yandex --username iam --password-stdin
-  docker --config "$docker_config" push "$image"
+  docker --config "$docker_config" push --platform linux/amd64 "$image"
 )
 ```
 

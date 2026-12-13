@@ -41,15 +41,43 @@ resource "yandex_ydb_table" "jobs" {
   }
 }
 
-resource "yandex_ydb_table_index" "jobs" {
-  for_each = {
-    created = ["created_at"]
-    due     = ["next_run_at"]
-    cleanup = ["files_cleaned_at", "status", "created_at"]
-  }
-
+resource "yandex_ydb_table_index" "created" {
   table_id = yandex_ydb_table.jobs.id
-  name     = "${yandex_ydb_table.jobs.path}-${each.key}"
+  name     = "${yandex_ydb_table.jobs.path}-created"
   type     = "global_sync"
-  columns  = each.value
+  columns  = ["created_at"]
+}
+
+resource "yandex_ydb_table_index" "due" {
+  table_id = yandex_ydb_table.jobs.id
+  name     = "${yandex_ydb_table.jobs.path}-due"
+  type     = "global_sync"
+  columns  = ["next_run_at"]
+
+  # YDB serializes schema changes on the same table.
+  depends_on = [yandex_ydb_table_index.created]
+}
+
+resource "yandex_ydb_table_index" "cleanup" {
+  table_id = yandex_ydb_table.jobs.id
+  name     = "${yandex_ydb_table.jobs.path}-cleanup"
+  type     = "global_sync"
+  columns  = ["files_cleaned_at", "status", "created_at"]
+
+  depends_on = [yandex_ydb_table_index.due]
+}
+
+moved {
+  from = yandex_ydb_table_index.jobs["created"]
+  to   = yandex_ydb_table_index.created
+}
+
+moved {
+  from = yandex_ydb_table_index.jobs["due"]
+  to   = yandex_ydb_table_index.due
+}
+
+moved {
+  from = yandex_ydb_table_index.jobs["cleanup"]
+  to   = yandex_ydb_table_index.cleanup
 }
