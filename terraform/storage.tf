@@ -11,9 +11,12 @@ resource "yandex_storage_bucket" "notes" {
 
   lifecycle_rule {
     id                                     = "${var.prefix}-temporary-files"
-    prefix                                 = "tmp/"
     enabled                                = true
     abort_incomplete_multipart_upload_days = 1
+
+    filter {
+      prefix = "tmp/"
+    }
 
     expiration {
       days = 1

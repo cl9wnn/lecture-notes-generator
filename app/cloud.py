@@ -79,7 +79,7 @@ async def cloud_lifespan(
     ):
         driver.wait(timeout=5, fail_fast=True)
         yield {
-            "jobs": JobStore(pool, table_name),
+            "jobs": JobStore(pool, table_name, use_indexes=os.environ.get("YDB_USE_INDEXES") == "true"),
             "queue": JobQueue(queue, queue_url),
             "storage": JobStorage(storage, bucket_name),
             "credentials": credentials,

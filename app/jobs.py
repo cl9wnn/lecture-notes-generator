@@ -84,11 +84,13 @@ class JobStore:
         AND (lease_until IS NULL OR lease_until <= CurrentUtcTimestamp())
     """
 
-    def __init__(self, pool: ydb.QuerySessionPool, table_name: str):
+    def __init__(self, pool: ydb.QuerySessionPool, table_name: str, *, use_indexes: bool = False):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", table_name):
             raise ValueError("Invalid YDB_JOBS_TABLE name")
         self._pool = pool
+        self._table_name = table_name
         self._table = f"`{table_name}`"
+        self._use_indexes = use_indexes
         self._retries = ydb.RetrySettings(
             max_retries=2, idempotent=True, max_session_acquire_timeout=3
         )
@@ -138,7 +140,7 @@ class JobStore:
     def list(self) -> list[Job]:
         results = self._execute(
             f"""
-            SELECT {self._columns} FROM {self._table}
+            SELECT {self._columns} FROM {self._index_view("created")}
             ORDER BY created_at DESC, job_id DESC;
             """,
         )
@@ -267,7 +269,7 @@ class JobStore:
     def list_due(self) -> list[tuple[str, int]]:
         results = self._execute(
             f"""
-            SELECT job_id, stage_version FROM {self._table}
+            SELECT job_id, stage_version FROM {self._index_view("due")}
             WHERE {self._active} AND {self._due} AND {self._idle}
             ORDER BY next_run_at, job_id
             LIMIT 20;
@@ -278,7 +280,7 @@ class JobStore:
     def list_for_cleanup(self) -> list[Job]:
         results = self._execute(
             f"""
-            SELECT {self._columns} FROM {self._table}
+            SELECT {self._columns} FROM {self._index_view("cleanup")}
             WHERE {self._needs_cleanup}
             ORDER BY created_at, job_id
             LIMIT 20;
@@ -305,6 +307,11 @@ class JobStore:
             retry_settings=self._retries,
             settings=ydb.BaseRequestSettings().with_timeout(4),
         )
+
+    def _index_view(self, name: str) -> str:
+        if self._use_indexes:
+            return f"{self._table} VIEW `{self._table_name}-{name}`"
+        return self._table
 
     @staticmethod
     def _lease_parameters(work: Work) -> dict:
